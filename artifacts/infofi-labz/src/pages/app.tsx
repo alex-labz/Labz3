@@ -460,7 +460,7 @@ function RankBadge({ rank }: { rank: string }) {
 }
 
 /* ══════════════════════════════════════════
-   KOL DASHBOARD (verified users)
+   KOL CONTENT PANELS (shared by dashboard & main app)
 ══════════════════════════════════════════ */
 
 type KolTab = "profile" | "feed" | "campaigns";
@@ -472,9 +472,10 @@ const CAMPAIGN_SUB_TABS: { id: CampaignSubTab; label: string }[] = [
   { id: "affiliate",label: "AFFILIATE" },
 ];
 
-function KolDashboard({ user, appRecord, onLogout }: { user: AuthUser; appRecord: AppRecord; onLogout: () => void }) {
+function KolContent({ user, appRecord, activeTab }: {
+  user: AuthUser; appRecord: AppRecord; activeTab: KolTab;
+}) {
   const qc = useQueryClient();
-  const [activeTab, setActiveTab] = useState<KolTab>("profile");
   const [campaignSub, setCampaignSub] = useState<CampaignSubTab>("socialfi");
 
   // Profile state
@@ -526,51 +527,9 @@ function KolDashboard({ user, appRecord, onLogout }: { user: AuthUser; appRecord
   };
 
   const rank = userProfile?.rank ?? "beginner";
-  const tabs: { id: KolTab; label: string; icon: React.ReactNode }[] = [
-    { id: "profile",   label: "PROFILE",   icon: <User className="w-3.5 h-3.5" /> },
-    { id: "feed",      label: "FEED",      icon: <Rss className="w-3.5 h-3.5" /> },
-    { id: "campaigns", label: "CAMPAIGNS", icon: <Briefcase className="w-3.5 h-3.5" /> },
-  ];
 
   return (
-    <div className="flex flex-col bg-[#0D0D0D] font-mono" style={{ height: "var(--tg-vh, 100dvh)" }}>
-      {/* Header */}
-      <div className="bg-[#0A0A0A] border-b border-[#2E2E2E] px-4 h-14 flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 border border-[#00FF00] flex items-center justify-center">
-            <span className="text-[#00FF00] text-[11px] font-bold">L</span>
-          </div>
-          <span className="font-bold text-sm text-[#D9D9D9]">
-            LABZ_<span className="text-[#00FF00]">DASHBOARD</span>
-          </span>
-        </div>
-        <button onClick={onLogout} className="flex items-center gap-1.5 text-[#555] text-xs hover:text-[#FF4444] transition-colors">
-          <LogOut className="w-3.5 h-3.5" />
-          <span>LOGOUT</span>
-        </button>
-      </div>
-
-      {/* Tab Bar */}
-      <div className="flex border-b border-[#1A1A1A] bg-[#080808] flex-shrink-0">
-        {tabs.map(t => (
-          <button
-            key={t.id}
-            onClick={() => setActiveTab(t.id)}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-[10px] font-bold tracking-widest transition-colors border-b-2 ${
-              activeTab === t.id
-                ? "border-[#00FF00] text-[#00FF00] bg-[#0D0D0D]"
-                : "border-transparent text-[#444] hover:text-[#D9D9D9]"
-            }`}
-          >
-            {t.icon}
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto">
-        <AnimatePresence mode="wait">
+    <AnimatePresence mode="wait">
 
           {/* ── PROFILE TAB ── */}
           {activeTab === "profile" && (
@@ -802,9 +761,7 @@ function KolDashboard({ user, appRecord, onLogout }: { user: AuthUser; appRecord
             </motion.div>
           )}
 
-        </AnimatePresence>
-      </div>
-    </div>
+    </AnimatePresence>
   );
 }
 
@@ -909,6 +866,9 @@ export default function AppPage() {
   const [userApp, setUserApp] = useState<AppRecord | null>(null);
   const [appLoading, setAppLoading] = useState(false);
 
+  // KOL tab state (for verified KOL users in main app)
+  const [kolTab, setKolTab] = useState<KolTab>("profile");
+
   // Main content state
   const [activeSectionId, setActiveSectionId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
@@ -934,6 +894,13 @@ export default function AppPage() {
   useEffect(() => {
     if (showSearch) searchRef.current?.focus();
   }, [showSearch]);
+
+  // Auto-redirect verified KOLs from account view → main view
+  useEffect(() => {
+    if (isVerifiedKol && mainView === "account") {
+      setMainView("main");
+    }
+  }, [isVerifiedKol, mainView]);
 
   // Fetch user's application when logged in
   useEffect(() => {
@@ -1044,7 +1011,7 @@ export default function AppPage() {
       return <ApplicationForm user={authUser} onSubmitted={handleAppSubmitted} />;
     }
     if (userApp.status === "verified") {
-      return <KolDashboard user={authUser} appRecord={userApp} onLogout={handleLogout} />;
+      return null; // redirected to main by useEffect
     }
     return <WaitingScreen user={authUser} appRecord={userApp} onLogout={handleLogout} />;
   }
@@ -1061,10 +1028,16 @@ export default function AppPage() {
               <span className="text-[#00FF00] text-[11px] font-bold">L</span>
             </div>
             <span className="font-bold text-sm text-[#D9D9D9]">
-              LABZ_<span className="text-[#00FF00]">APP</span>
+              LABZ_<span className="text-[#00FF00]">{isVerifiedKol ? "DASHBOARD" : "APP"}</span>
             </span>
           </div>
 
+          {isVerifiedKol ? (
+            <button onClick={handleLogout} className="flex items-center gap-1.5 text-[#555] text-xs hover:text-[#FF4444] transition-colors">
+              <LogOut className="w-3.5 h-3.5" />
+              <span>LOGOUT</span>
+            </button>
+          ) : (
           <div className="flex items-center gap-2">
             {hasActiveFilters && (
               <button
@@ -1081,10 +1054,11 @@ export default function AppPage() {
               {showSearch ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
             </button>
           </div>
+          )}
         </div>
 
         <AnimatePresence>
-          {showSearch && (
+          {!isVerifiedKol && showSearch && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
@@ -1152,50 +1126,54 @@ export default function AppPage() {
 
       {/* ── CONTENT ─────────────────────────── */}
       <main className="tma-scroll bg-[#0D0D0D]">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeSectionId}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="p-4"
-          >
-            {isLoading ? (
-              <div className="grid grid-cols-2 gap-3">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="border border-[#2E2E2E] bg-[#0A0A0A] animate-pulse aspect-[3/4]" />
-                ))}
-              </div>
-            ) : currentData.length > 0 ? (
-              isKolSection ? (
+        {isVerifiedKol && authUser && userApp ? (
+          <KolContent user={authUser} appRecord={userApp} activeTab={kolTab} />
+        ) : (
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeSectionId}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="p-4"
+            >
+              {isLoading ? (
                 <div className="grid grid-cols-2 gap-3">
-                  {(currentData as any[]).map((item, idx) => (
-                    <KolCard key={item.id} data={item} index={idx} compact />
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <div key={i} className="border border-[#2E2E2E] bg-[#0A0A0A] animate-pulse aspect-[3/4]" />
                   ))}
                 </div>
+              ) : currentData.length > 0 ? (
+                isKolSection ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    {(currentData as any[]).map((item, idx) => (
+                      <KolCard key={item.id} data={item} index={idx} compact />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {(currentData as any[]).map((item, idx) => (
+                      <CampaignCard key={item.id} data={item} index={idx} compact />
+                    ))}
+                  </div>
+                )
               ) : (
-                <div className="flex flex-col gap-3">
-                  {(currentData as any[]).map((item, idx) => (
-                    <CampaignCard key={item.id} data={item} index={idx} compact />
-                  ))}
+                <div className="flex flex-col items-center justify-center py-16 text-center">
+                  <div className="text-4xl text-[#333] mb-4 font-mono tracking-widest">[ 404 ]</div>
+                  <h3 className="font-bold text-base text-[#00FF00] mb-2">// NO RESULTS FOUND</h3>
+                  <p className="text-xs text-[#555] mb-6">Try adjusting search parameters</p>
+                  <button
+                    onClick={() => { setSearch(""); setTagFilter("All"); }}
+                    className="console-btn text-sm"
+                  >
+                    CLEAR_FILTERS
+                  </button>
                 </div>
-              )
-            ) : (
-              <div className="flex flex-col items-center justify-center py-16 text-center">
-                <div className="text-4xl text-[#333] mb-4 font-mono tracking-widest">[ 404 ]</div>
-                <h3 className="font-bold text-base text-[#00FF00] mb-2">// NO RESULTS FOUND</h3>
-                <p className="text-xs text-[#555] mb-6">Try adjusting search parameters</p>
-                <button
-                  onClick={() => { setSearch(""); setTagFilter("All"); }}
-                  className="console-btn text-sm"
-                >
-                  CLEAR_FILTERS
-                </button>
-              </div>
-            )}
-          </motion.div>
-        </AnimatePresence>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        )}
       </main>
 
       {/* ── BOTTOM NAV ─────────────────────── */}
@@ -1204,7 +1182,35 @@ export default function AppPage() {
         style={{ paddingBottom: "env(safe-area-inset-bottom, 6px)" }}
       >
         <div className="flex">
-          {sectionsLoading ? (
+          {isVerifiedKol ? (
+            /* KOL tabs */
+            <>
+              {([ 
+                { id: "profile"   as KolTab, label: "PROFILE",   icon: <User className="w-4 h-4" /> },
+                { id: "feed"      as KolTab, label: "FEED",       icon: <Rss  className="w-4 h-4" /> },
+                { id: "campaigns" as KolTab, label: "CAMPAIGNS",  icon: <Briefcase className="w-4 h-4" /> },
+              ]).map((t) => {
+                const isActive = kolTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setKolTab(t.id)}
+                    className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 relative border-r border-[#1A1A1A] transition-colors last:border-r-0 ${
+                      isActive
+                        ? "bg-[#0D0D0D] border-t-2 border-t-[#00FF00] -mt-0.5"
+                        : "bg-[#0A0A0A] border-t-2 border-t-transparent -mt-0.5 hover:bg-[#111]"
+                    }`}
+                    style={{ minHeight: 56 }}
+                  >
+                    <span className={isActive ? "text-[#00FF00]" : "text-[#444]"}>{t.icon}</span>
+                    <span className={`text-[9px] font-bold uppercase tracking-wide ${isActive ? "text-[#00FF00]" : "text-[#444]"}`}>
+                      {t.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </>
+          ) : sectionsLoading ? (
             Array(3).fill(0).map((_, i) => (
               <div key={i} className="flex-1 h-14 bg-[#111] animate-pulse border-r border-[#2E2E2E] last:border-r-0" />
             ))
