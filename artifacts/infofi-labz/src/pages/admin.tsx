@@ -729,6 +729,174 @@ function TagsManager({ data, sections, refresh }: { data: any[]; sections: any[]
   );
 }
 
+/* ── RANK COLORS ── */
+const RANK_STYLES: Record<string, { label: string; color: string; badge: string }> = {
+  beginner: { label: "Beginner", color: "text-green-400",  badge: "bg-green-500/20 border-green-500/40 text-green-400"  },
+  advanced: { label: "Advanced", color: "text-blue-400",   badge: "bg-blue-500/20  border-blue-500/40  text-blue-400"   },
+  elite:    { label: "Elite",    color: "text-red-400",    badge: "bg-red-500/20   border-red-500/40   text-red-400"    },
+  early:    { label: "Early",    color: "text-yellow-400", badge: "bg-yellow-500/20 border-yellow-500/40 text-yellow-400" },
+};
+
+function UsersManager({ data, refresh }: { data: any[]; refresh: () => void }) {
+  const updateRankMut = useUpdateUserRank({ mutation: { onSuccess: () => refresh() } });
+
+  const handleRank = (id: number, rank: string) => {
+    updateRankMut.mutate({ id, data: { rank } });
+  };
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h2 className="text-3xl font-display font-bold">Members</h2>
+        <p className="text-muted-foreground mt-1">Manage registered users and assign ranks.</p>
+      </div>
+
+      <div className="space-y-4">
+        {data.length === 0 ? (
+          <div className="py-12 text-center glass-panel rounded-xl text-muted-foreground">No members yet.</div>
+        ) : data.map(u => {
+          const rs = RANK_STYLES[u.rank ?? "beginner"] ?? RANK_STYLES.beginner;
+          return (
+            <div key={u.id} className="glass-panel p-5 rounded-xl flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-1 flex-wrap">
+                  <span className="font-bold text-base">{u.login}</span>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${rs.badge}`}>{rs.label}</span>
+                </div>
+                <div className="text-xs text-muted-foreground font-mono truncate">
+                  {u.evmWallet ? u.evmWallet : <span className="opacity-40">No wallet</span>}
+                </div>
+                {u.bio && <div className="text-xs text-muted-foreground mt-1 line-clamp-1">{u.bio}</div>}
+              </div>
+
+              <div className="flex-shrink-0">
+                <div className="text-[10px] text-muted-foreground font-bold uppercase mb-1.5">Rank</div>
+                <div className="flex gap-1 flex-wrap">
+                  {Object.entries(RANK_STYLES).map(([rank, style]) => (
+                    <button
+                      key={rank}
+                      onClick={() => handleRank(u.id, rank)}
+                      disabled={updateRankMut.isPending}
+                      className={`px-2.5 py-1 rounded text-xs font-bold border transition-all disabled:opacity-50 ${
+                        (u.rank ?? "beginner") === rank
+                          ? style.badge
+                          : "bg-white/5 border-white/10 text-muted-foreground hover:border-white/30"
+                      }`}
+                    >
+                      {style.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function PostsManager({ data, refresh }: { data: any[]; refresh: () => void }) {
+  const [isNew, setIsNew] = useState(false);
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+
+  const createMut = useCreatePost({ mutation: { onSuccess: () => { refresh(); setIsNew(false); setTitle(""); setContent(""); setImageUrl(""); } } });
+  const deleteMut = useDeletePost({ mutation: { onSuccess: () => refresh() } });
+
+  const handleCreate = () => {
+    if (!title.trim() || !content.trim()) return alert("Title and content are required");
+    createMut.mutate({ data: { title: title.trim(), content: content.trim(), imageUrl: imageUrl.trim() || null } });
+  };
+
+  return (
+    <div>
+      <div className="flex justify-between items-center mb-6">
+        <div>
+          <h2 className="text-3xl font-display font-bold">Feed</h2>
+          <p className="text-muted-foreground mt-1">Posts visible to all verified KOLs. Deleting a post removes it for everyone.</p>
+        </div>
+        <button
+          onClick={() => setIsNew(v => !v)}
+          className="px-4 py-2 rounded-lg bg-primary text-background font-bold flex items-center gap-2 hover:opacity-90"
+        >
+          <Plus className="w-4 h-4" /> New Post
+        </button>
+      </div>
+
+      {/* New post form */}
+      {isNew && (
+        <div className="glass-panel p-6 rounded-xl mb-8 space-y-4 border-primary/30 shadow-[0_0_30px_rgba(255,215,0,0.06)]">
+          <h3 className="font-bold text-xl">Create Post</h3>
+          <div>
+            <label className="block text-xs font-bold text-muted-foreground uppercase mb-1">Title *</label>
+            <input
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              placeholder="Post title..."
+              className="w-full bg-background/50 border border-white/10 rounded-lg px-4 py-2 focus:outline-none focus:border-primary/50"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-muted-foreground uppercase mb-1">Content *</label>
+            <textarea
+              value={content}
+              onChange={e => setContent(e.target.value)}
+              rows={5}
+              placeholder="Write your post..."
+              className="w-full bg-background/50 border border-white/10 rounded-lg px-4 py-2 focus:outline-none focus:border-primary/50 resize-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-muted-foreground uppercase mb-1">Image URL (optional)</label>
+            <ImageUploader value={imageUrl} onChange={setImageUrl} />
+          </div>
+          <div className="flex justify-end gap-3">
+            <button onClick={() => setIsNew(false)} className="px-4 py-2 rounded-lg bg-white/5 font-bold">Cancel</button>
+            <button
+              onClick={handleCreate}
+              disabled={createMut.isPending}
+              className="px-4 py-2 rounded-lg bg-primary text-background font-bold flex items-center gap-2 disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" /> {createMut.isPending ? "Publishing..." : "Publish"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Posts list */}
+      <div className="space-y-4">
+        {data.length === 0 ? (
+          <div className="py-12 text-center glass-panel rounded-xl text-muted-foreground">No posts yet. Create one above.</div>
+        ) : [...data].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).map(post => (
+          <div key={post.id} className="glass-panel p-5 rounded-xl flex flex-col sm:flex-row gap-4">
+            {post.imageUrl && (
+              <img src={post.imageUrl} alt={post.title} className="w-full sm:w-32 h-24 object-cover rounded-lg flex-shrink-0" />
+            )}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="font-bold text-base leading-snug">{post.title}</h3>
+                <button
+                  onClick={() => { if (confirm("Delete this post for everyone?")) deleteMut.mutate({ id: post.id }); }}
+                  disabled={deleteMut.isPending}
+                  className="flex-shrink-0 p-1.5 rounded hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-sm text-muted-foreground mt-1 line-clamp-2 whitespace-pre-wrap">{post.content}</p>
+              <span className="text-[10px] text-muted-foreground/50 mt-2 block">
+                {new Date(post.createdAt).toLocaleDateString("ru-RU", { day: "2-digit", month: "short", year: "numeric" })}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AppStatusBadge({ status }: { status: string }) {
   if (status === "verified") return (
     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-green-500/20 text-green-400 border border-green-500/30">
